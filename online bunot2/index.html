@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Name Picker</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: Arial, sans-serif;
+        }
+        body {
+            background-color: #f5f5f5;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            padding: 20px;
+        }
+        .container {
+            background: white;
+            border-radius: 10px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+            padding: 2rem;
+            text-align: center;
+            max-width: 500px;
+            width: 100%;
+        }
+        h1 {
+            color: #333;
+            margin-bottom: 1.5rem;
+        }
+        .name-display {
+            font-size: 2rem;
+            font-weight: bold;
+            margin: 1.5rem 0;
+            min-height: 3rem;
+            padding: 1rem;
+            background-color: #f8f9fa;
+            border-radius: 5px;
+        }
+        button {
+            background-color: #007bff;
+            color: white;
+            border: none;
+            padding: 0.75rem 1.5rem;
+            font-size: 1rem;
+            border-radius: 5px;
+            cursor: pointer;
+            margin: 0.5rem;
+        }
+        button:disabled {
+            background-color: #cccccc;
+            cursor: not-allowed;
+        }
+        #status {
+            margin-bottom: 1rem;
+            font-weight: bold;
+            color: #666;
+        }
+        #resetButton {
+            background-color: #e74c3c;
+        }
+        #resetButton:hover {
+            background-color: #c0392b;
+        }
+        #remainingCount {
+            color: #e74c3c;
+            font-weight: bold;
+        }
+        .names-list {
+            margin-top: 2rem;
+            text-align: left;
+        }
+        .names-list h3 {
+            color: #555;
+            margin-bottom: 0.5rem;
+        }
+        #namesList {
+            list-style: none;
+            max-height: 200px;
+            overflow-y: auto;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            padding: 0.5rem;
+        }
+        #namesList li {
+            padding: 0.5rem;
+            border-bottom: 1px solid #eee;
+        }
+        #namesList li:last-child {
+            border-bottom: none;
+        }
+        .highlight {
+            animation: highlight 0.5s ease;
+        }
+        @keyframes highlight {
+            from { background-color: #e9f7ef; }
+            to { background-color: transparent; }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Name Picker</h1>
+        <div id="status">Ready to pick names!</div>
+        <div class="name-display" id="nameDisplay">Click the button to pick a name</div>
+        <button id="pickButton">Pick a Name</button>
+        <div class="names-list">
+            <h3>Remaining Names: <span id="remainingCount">10</span></h3>
+            <ul id="namesList"></ul>
+        </div>
+    </div>
+
+    <script>
+        // Server-based version
+        const API_URL = 'http://localhost:3000/api';
+        
+        document.addEventListener('DOMContentLoaded', () => {
+            const nameDisplay = document.getElementById('nameDisplay');
+            const pickButton = document.getElementById('pickButton');
+            const namesList = document.getElementById('namesList');
+            const remainingCount = document.getElementById('remainingCount');
+            const statusElement = document.getElementById('status');
+
+            let names = [];
+            let pickedNames = [];
+            let hasPicked = localStorage.getItem('hasPicked');
+            
+            // Load names from server
+            async function loadNames() {
+                try {
+                    const response = await fetch(`${API_URL}/names`);
+                    const data = await response.json();
+                    names = data.names || [];
+                    pickedNames = data.pickedNames || [];
+                    updateUI();
+                    
+                    // If this device has already picked, show the picked name
+                    if (hasPicked) {
+                        pickButton.disabled = true;
+                        pickButton.textContent = 'Already Picked';
+                        const pickedName = localStorage.getItem('pickedName');
+                        nameDisplay.textContent = pickedName || 'Name already picked';
+                        statusElement.textContent = 'You have already picked a name on this device.';
+                    }
+                } catch (error) {
+                    console.error('Error loading names:', error);
+                    statusElement.textContent = 'Error loading names. Please try again.';
+                }
+            }
+
+            // Initialize the UI
+            function updateUI() {
+                // Update the list
+                namesList.innerHTML = '';
+                names.forEach(name => {
+                    const li = document.createElement('li');
+                    li.textContent = name;
+                    namesList.appendChild(li);
+                });
+
+                // Update the remaining count
+                remainingCount.textContent = names.length;
+
+                // Disable button if no names left
+                pickButton.disabled = names.length === 0;
+            }
+
+            // Pick a random name
+            function pickRandomName() {
+                if (names.length === 0) {
+                    nameDisplay.textContent = "No more names left!";
+                    return;
+                }
+
+                // Animation effect
+                let counter = 0;
+                const interval = setInterval(() => {
+                    const randomIndex = Math.floor(Math.random() * names.length);
+                    nameDisplay.textContent = names[randomIndex];
+                    counter++;
+                    
+                    if (counter > 10) {
+                        clearInterval(interval);
+                        const selectedIndex = Math.floor(Math.random() * names.length);
+                        const pickedName = names.splice(selectedIndex, 1)[0];
+                        pickedNames.push(pickedName);
+                        
+                        // Update server
+                        async function updateServer() {
+                            try {
+                                const response = await fetch(`${API_URL}/pick-name`, {
+                                    method: 'POST',
+                                    headers: {
+                                        'Content-Type': 'application/json'
+                                    },
+                                    body: JSON.stringify({ name: pickedName })
+                                });
+                                const data = await response.json();
+                                if (data.success) {
+                                    localStorage.setItem('hasPicked', 'true');
+                                    localStorage.setItem('pickedName', pickedName);
+                                    nameDisplay.textContent = pickedName;
+                                    nameDisplay.classList.add('highlight');
+                                    
+                                    // Disable the pick button after selection
+                                    pickButton.disabled = true;
+                                    pickButton.textContent = 'Already Picked';
+                                    
+                                    // Remove highlight after animation
+                                    setTimeout(() => {
+                                        nameDisplay.classList.remove('highlight');
+                                        updateUI();
+                                        
+                                        if (names.length === 0) {
+                                            statusElement.textContent = "All names have been picked!";
+                                        } else {
+                                            statusElement.textContent = 'Name picked successfully! This device cannot pick again.';
+                                        }
+                                    }, 1000);
+                                } else {
+                                    console.error('Error picking name:', data.error);
+                                    statusElement.textContent = 'Error picking name. Please try again.';
+                                }
+                            } catch (error) {
+                                console.error('Error picking name:', error);
+                                statusElement.textContent = 'Error picking name. Please try again.';
+                            }
+                        }
+                        updateServer();
+                    }
+                }, 100);
+            }
+
+            // Reset all names
+            function resetNames() {
+                if (confirm('Are you sure you want to reset all names?')) {
+                    // Reset to default names
+                    async function resetServer() {
+                        try {
+                            const response = await fetch(`${API_URL}/reset-names`, {
+                                method: 'POST'
+                            });
+                            const data = await response.json();
+                            if (data.success) {
+                                names = data.names || [];
+                                pickedNames = data.pickedNames || [];
+                                localStorage.removeItem('hasPicked');
+                                localStorage.removeItem('pickedName');
+                                updateUI();
+                                statusElement.textContent = "All names have been reset!";
+                                nameDisplay.textContent = "Click the button to pick a name";
+                                pickButton.disabled = false;
+                                pickButton.textContent = 'Pick a Name';
+                                
+                                // Clear the status message after 3 seconds
+                                setTimeout(() => {
+                                    statusElement.textContent = "Ready to pick names!";
+                                }, 3000);
+                            } else {
+                                console.error('Error resetting names:', data.error);
+                                statusElement.textContent = 'Error resetting names. Please try again.';
+                            }
+                        } catch (error) {
+                            console.error('Error resetting names:', error);
+                            statusElement.textContent = 'Error resetting names. Please try again.';
+                        }
+                    }
+                    resetServer();
+                }
+            }
+
+            // Add reset button
+            const resetButton = document.createElement('button');
+            resetButton.textContent = 'Reset All Names';
+            resetButton.id = 'resetButton';
+            resetButton.onclick = resetNames;
+            pickButton.parentNode.insertBefore(resetButton, pickButton.nextSibling);
+
+            // Add click event for pick button
+            pickButton.addEventListener('click', pickRandomName);
+
+            // Initialize the app
+            loadNames();
+        });
+    </script>
+</body>
+</html>
